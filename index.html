@@ -403,6 +403,12 @@ if ('serviceWorker' in navigator) {
 <section class="panel rw-calendar-unified" id="rwCalendarPanel">
   <strong>🗓️ 나의 읽기·쓰기 학습 달력</strong>
   <p class="rw-muted">완료한 날짜에 학습한 DAY가 표시돼요. DAY 1~30은 위의 DAY 선택 메뉴에서 자유롭게 이동할 수 있어요.</p>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0">
+    <label for="rwCalendarProfile" style="font-weight:700">학습 기록 확인할 가족</label>
+    <select id="rwCalendarProfile" style="flex:1;min-width:110px;padding:10px;border:1px solid #bfd0c3;border-radius:9px" aria-label="학습 기록 확인할 가족"></select>
+    <button type="button" id="rwCloudRefresh" style="white-space:nowrap">☁️ 기록 새로 확인</button><button type="button" id="rwRecoverLocal" style="white-space:nowrap" title="이 휴대폰에만 남아 있는 완료 기록을 Firebase로 복구">이 폰 기록 올리기</button>
+  </div>
+  <p id="rwCloudStatus" class="rw-muted" role="status">가족 기록 동기화 상태를 확인하고 있어요.</p>
   <div id="rwProgressSummary" class="rw-progress-summary" role="status">DAY 1~30 진도를 확인하는 중이에요.</div>
   <div class="rw-day-progress" id="rwDayProgress" hidden aria-hidden="true"></div>
   <div class="rw-month-head">
@@ -413,12 +419,15 @@ if ('serviceWorker' in navigator) {
   <div class="rw-month-grid" id="rwMonthGrid" aria-label="월별 학습 기록"></div>
   <p class="rw-muted" id="rwCalendarStatus" role="status">✓ 표시된 날짜는 읽기·쓰기 학습을 완료한 날이에요.</p>
   <section id="rwManualEditor" class="rw-section" hidden style="border:1px solid #c9d4ea;background:#f8fbff;margin-top:12px">
-    <strong>🔐 부모 학습 기록 수정</strong>
-    <p class="rw-muted">부모 PIN 잠금을 해제한 후 현재 프로필의 DAY와 날짜를 수정합니다. 별·캐릭터·녹음은 변경하지 않아요.</p>
-    <div class="controls"><label>작업<select id="rwEditAction"><option value="add">완료 기록 추가 / 미완료 → 완료</option><option value="delete">완료 기록 삭제 / 완료 → 미완료</option><option value="date">완료 날짜 변경</option><option value="day">완료 DAY 번호 수정</option></select></label></div>
-    <div class="controls"><label>대상 DAY<select id="rwEditDay"></select></label><label>날짜<input type="date" id="rwEditDate"></label></div>
-    <div class="controls" id="rwEditReplacementRow" hidden><label id="rwEditReplacementLabel">새 날짜<input type="date" id="rwEditNewDate"></label><label id="rwEditReplacementDayWrap" hidden>새 DAY<select id="rwEditNewDay"></select></label></div>
-    <button id="rwEditSubmit" type="button">확인 후 기록 수정</button>
+    <strong>🔐 부모 학습 기록 수정 (파닉스 방식)</strong>
+    <p class="rw-muted">위에서 가족 프로필을 고르고 날짜·DAY를 선택하세요. 별과 캐릭터는 바꾸지 않아요.</p>
+    <div class="controls"><label>날짜<input id="rwEditDate" type="date"></label><label>DAY<select id="rwEditDay"></select></label></div>
+    <div class="controls"><button id="rwQuickAdd" type="button">✓ 완료 추가</button><button id="rwQuickDelete" type="button">완료 삭제</button></div>
+    <details style="margin-top:12px"><summary style="cursor:pointer">날짜 변경·DAY 번호 수정 (추가 기능)</summary>
+      <div class="controls"><label>작업<select id="rwEditAction"><option value="add">완료 추가</option><option value="delete">완료 삭제</option><option value="date">완료 날짜 변경</option><option value="day">완료 DAY 번호 수정</option></select></label></div>
+      <div class="controls" id="rwEditReplacementRow" hidden><label id="rwEditReplacementLabel">새 날짜<input type="date" id="rwEditNewDate"></label><label id="rwEditReplacementDayWrap" hidden>새 DAY<select id="rwEditNewDay"></select></label></div>
+      <button id="rwEditSubmit" type="button">확인 후 기록 변경</button>
+    </details>
     <p class="rw-muted" id="rwEditStatus" role="status">부모 인증이 필요해요.</p>
   </section>
 </section>
@@ -1598,7 +1607,8 @@ function rwApplyCloud(id,days){
     if(pending[String(day)])continue;const previous=localStorage.getItem(k);
     // An absent day is not a completion; tombstones prevent deleted entries from coming back.
     if(v&&typeof v.value==='string'&&rwDate(v.value)){if(previous!==v.value){localStorage.setItem(k,v.value);changed=true;}}
-    else if(previous!==null){localStorage.removeItem(k);changed=true;}
+    else if(v&&(v.deleted===true||v.value===null)&&previous!==null){localStorage.removeItem(k);changed=true;}
+    // Missing cloud fields are NOT deletions. Keep older local progress so it can be safely recovered.
   }
   if(changed){window.dispatchEvent(new Event('rw:lesson'));window.rwReviewEngine?.rebaseSchedule?.();}
 }
@@ -1615,7 +1625,54 @@ async function rwBindCloud(){
   await rwFlushPending(id);
   rwCloudStop=onSnapshot(ref,s=>{if(rwCloudBound!==id||!s.exists())return;rwApplyCloud(id,s.data().days);},err=>{console.warn('읽기·쓰기 기록 동기화:',err);});
 }
+const rwFamilySnapshots=new Map(),rwFamilyWatchers=new Map(),rwFamilyErrors=new Map();
+function rwStopFamilyWatchers(){for(const cancel of rwFamilyWatchers.values())try{cancel();}catch(e){}rwFamilyWatchers.clear();rwFamilySnapshots.clear();rwFamilyErrors.clear();window.dispatchEvent(new Event('rw:cloud'));}
+function rwWatchFamilyProfile(id){
+ if(!currentUid||!syncReady||!profiles.some(p=>p.id===id))return Promise.reject(Error('가족 로그인과 프로필을 확인해 주세요.'));
+ if(rwFamilyWatchers.has(id))return Promise.resolve();
+ const uid=currentUid,ref=doc(db,'ilbbangUsers',uid,'readwriteProgress',encodeURIComponent(String(id)));
+ return new Promise((resolve,reject)=>{
+  let settled=false;
+  const unsub=onSnapshot(ref,snap=>{
+   if(currentUid!==uid)return;
+   rwFamilySnapshots.set(id,snap.exists()?(snap.data()?.days||{}):{});
+   rwFamilyErrors.delete(id);
+   window.dispatchEvent(new Event('rw:cloud'));
+   if(!settled){settled=true;resolve();}
+  },error=>{
+   rwFamilyErrors.set(id,String(error.code||error.message||error));
+   rwFamilyWatchers.delete(id);
+   window.dispatchEvent(new Event('rw:cloud'));
+   if(!settled){settled=true;reject(error);}
+  });
+  rwFamilyWatchers.set(id,unsub);
+ });
+}
 window.rwProgressCloud={
+ profiles:()=>profiles.map(p=>({id:p.id,name:p.name})),
+ account:()=>auth.currentUser?.email||'',
+ watch:rwWatchFamilyProfile,
+ status:(id)=>({connected:!!(currentUid&&syncReady),loaded:rwFamilySnapshots.has(id),error:rwFamilyErrors.get(id)||''}),
+ records:(id)=>rwFamilySnapshots.get(id)||null,
+ recoverLocal:async id=>{
+   if(!currentUid||!syncReady)throw Error('가족 계정 로그인이 필요해요.');
+   if(!profiles.some(p=>p.id===id)||id!==activeProfileId)throw Error('이 휴대폰에서 학습한 프로필을 먼저 선택해 주세요.');
+   const local={};for(let day=1;day<=30;day++){const value=localStorage.getItem(rwLocalKey(id,day));if(value&&rwDate(value))local[String(day)]=value;}
+   if(!Object.keys(local).length)return {added:0,localCount:0};
+   const ref=rwRef(id);let added=0;
+   await runTransaction(db,async tx=>{
+     added=0;const snap=await tx.get(ref),days={...(snap.data()?.days||{})};
+     for(const [day,value] of Object.entries(local)){
+       // Never overwrite remote completion or a manual-deletion tombstone.
+       if(Object.prototype.hasOwnProperty.call(days,day))continue;
+       days[day]={value,modified:Date.now()};added++;
+     }
+     if(added)tx.set(ref,{days,updatedAt:serverTimestamp()},{merge:true});
+   });
+   const snap=await getDoc(ref);rwFamilySnapshots.set(id,snap.data()?.days||{});
+   window.dispatchEvent(new Event('rw:cloud'));
+   return {added,localCount:Object.keys(local).length};
+ },
  ready:()=>!!(currentUid&&syncReady&&rwCloudPrimed),
  write:async(day,ymd,manual)=>{
    if(manual&&!parentSettingsUnlocked)throw Error('부모 PIN 잠금 해제가 필요해요.');
@@ -1632,8 +1689,8 @@ window.rwProgressCloud={
  update:async({profile,mode,day,date,newDay,newDate})=>{
    if(!parentSettingsUnlocked)throw Error('부모 PIN을 해제해 주세요.');
    if(!currentUid||!syncReady)throw Error('Firebase 로그인이 필요해요.');
-   if(profile!==activeProfileId)throw Error('선택한 프로필이 바뀌었어요. 다시 확인해 주세요.');
-   if(!rwCloudPrimed)await rwBindCloud();
+   if(!profiles.some(p=>p.id===profile))throw Error('가족 프로필을 찾을 수 없어요.');
+   if(profile===activeProfileId&&!rwCloudPrimed)await rwBindCloud();
    const id=profile,stamp=rwStamp(mode==='date'?newDate:date);
    await runTransaction(db,async tx=>{const ref=rwRef(id),snap=await tx.get(ref),days={...(snap.data()?.days||{})},before=days[String(day)]?.value;
      if(mode!=='add'&&(!before||rwDate(before)!==date))throw Error('기록이 다른 기기에서 바뀌었어요. 새로고침 후 확인해 주세요.');
@@ -1645,7 +1702,10 @@ window.rwProgressCloud={
      else throw Error('지원하지 않는 변경입니다.');
      tx.set(ref,{days,updatedAt:serverTimestamp()},{merge:true});
    });
-   const snap=await getDoc(rwRef(id));if(rwCloudBound===id)rwApplyCloud(id,snap.data()?.days);
+   const snap=await getDoc(rwRef(id));
+   rwFamilySnapshots.set(id,snap.data()?.days||{});rwFamilyErrors.delete(id);
+   if(rwCloudBound===id)rwApplyCloud(id,snap.data()?.days);
+   window.dispatchEvent(new Event('rw:cloud'));
  }
 };
 
@@ -2158,6 +2218,7 @@ function updateProfileControls() {
   const select = $login('profileSelect');
   select.innerHTML = profiles.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
   select.value = activeProfileId;
+  window.dispatchEvent(new Event('rw:family-profiles'));
   window.ilbbangOnProfileUpdated?.({id:activeProfileId,name:profiles.find(p=>p.id===activeProfileId)?.name||"프로필"});
   if(syncReady)rwBindCloud().catch(err=>console.warn('읽기·쓰기 Firebase 연결:',err));
   window.ilbbangRefreshMinseoFootball?.();
@@ -2397,7 +2458,7 @@ $login('parentJoin').onclick = async () => {
   } catch (error) { message('가입 실패: ' + error.message); }
 };
 $login('logout').onclick = async () => {
-  try { syncReady = false; currentUid = null; parentSettingsUnlocked = false; kekePreviewStage=null; window.ilbbangOnParentSettingsChanged?.(); if (stopNotifySettingsListener) { stopNotifySettingsListener(); stopNotifySettingsListener = null; } rwCloudStop?.();rwCloudStop=null;rwCloudBound='';rwCloudPrimed=false;await signOut(auth); message('로그아웃했어요. 이 기기의 기존 기록은 삭제되지 않았어요.'); }
+  try { syncReady = false; currentUid = null; parentSettingsUnlocked = false; kekePreviewStage=null; window.ilbbangOnParentSettingsChanged?.(); if (stopNotifySettingsListener) { stopNotifySettingsListener(); stopNotifySettingsListener = null; } rwCloudStop?.();rwCloudStop=null;rwCloudBound='';rwCloudPrimed=false;rwStopFamilyWatchers();await signOut(auth); message('로그아웃했어요. 이 기기의 기존 기록은 삭제되지 않았어요.'); }
   catch (error) { message('로그아웃 실패: ' + error.message); }
 };
 $login('syncNow').onclick = () => {
@@ -2406,7 +2467,7 @@ $login('syncNow').onclick = () => {
 };
 onAuthStateChanged(auth, async user => {
   if (!user) {
-    rwCloudStop?.();rwCloudStop=null;rwCloudBound='';rwCloudPrimed=false;
+    rwCloudStop?.();rwCloudStop=null;rwCloudBound='';rwCloudPrimed=false;rwStopFamilyWatchers();
     syncReady = false; currentUid = null; parentSettingsUnlocked = false; window.ilbbangOnParentSettingsChanged?.();
     if (stopNotifySettingsListener) { stopNotifySettingsListener(); stopNotifySettingsListener = null; }
     updateProfileControls();
@@ -13875,59 +13936,119 @@ refresh();
 <script>(()=>{'use strict';
 const $=id=>document.getElementById(id);
 let view=new Date();view=new Date(view.getFullYear(),view.getMonth(),1);
-function fmt(iso){if(!iso)return '';const d=new Date(iso);if(!Number.isFinite(d.getTime()))return '';return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
-function getCompleted(){const c=window.rwReviewGetContext?.()||{};if(!c.profileId)return [];const found=[];for(let day=1;day<=30;day++){try{const iso=localStorage.getItem(`rwCompletedV1:${c.profileId}:${day}`);if(iso)found.push({day,date:fmt(iso)});}catch(e){}}return found;}
-function refresh(){const c=window.rwReviewGetContext?.()||{},done=getCompleted(),dates={};done.forEach(x=>(dates[x.date]||=[]).push(x.day));
- $('rwProgressSummary').textContent=c.profileId?`DAY 1~30 · ${done.length}/30 완료 · ${c.profileName||'현재 프로필'}`:'먼저 프로필을 선택해 주세요.';
- const progress=$('rwDayProgress');progress.innerHTML=Array.from({length:30},(_,i)=>{const n=i+1,finished=done.some(x=>x.day===n);return n<=30?`<button type="button" data-rw-cal-day="${n}" class="${finished?'rw-day-complete':''}">${finished?'✓ ':''}${n}</button>`:`<span title="추가 예정 DAY ${n}">${n}</span>`;}).join('');
- progress.querySelectorAll('[data-rw-cal-day]').forEach(btn=>btn.onclick=()=>{const day=btn.dataset.rwCalDay;$('rwDay').value=day;$('rwDay').dispatchEvent(new Event('change'));$('rwApp').scrollIntoView({behavior:'smooth',block:'start'});});
+let selectedProfile='';
+const profileSelect=$('rwCalendarProfile'),status=$('rwCloudStatus'),editor=$('rwManualEditor'),editStatus=$('rwEditStatus');
+const todayString=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+const fmt=iso=>{if(!iso)return '';const d=new Date(iso);return Number.isFinite(d.getTime())?`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`:'';};
+function context(){return window.rwReviewGetContext?.()||{};}
+function profileName(){return [...profileSelect.options].find(x=>x.value===selectedProfile)?.textContent||'현재 프로필';}
+function getCompleted(){
+ if(!selectedProfile)return [];
+ const cloud=window.rwProgressCloud,remote=cloud?.records(selectedProfile);
+ let found=[];
+ for(let day=1;day<=30;day++){
+  let value='';
+  if(remote){const item=remote[String(day)];value=typeof item?.value==='string'?item.value:'';}
+  else if(selectedProfile===context().profileId){try{value=localStorage.getItem(`rwCompletedV1:${selectedProfile}:${day}`)||'';}catch(e){}}
+  const date=fmt(value);if(date)found.push({day,date});
+ }
+ return found;
+}
+async function watchSelected(){
+ const cloud=window.rwProgressCloud;
+ if(!cloud?.account()){refresh();return;}
+ status.textContent=`☁️ ${profileName()} 기록을 Firebase에서 확인 중…`;
+ try{await cloud.watch(selectedProfile);}catch(e){status.textContent='⚠️ Firebase 조회 실패: '+(e.code||e.message||e);}
+ refresh();
+}
+function syncProfiles(){
+ const profiles=window.rwProgressCloud?.profiles?.()||[];
+ const before=selectedProfile,prior=profileSelect.value,active=context().profileId;
+ profileSelect.replaceChildren(...profiles.map(p=>new Option(p.name,p.id)));
+ selectedProfile=profiles.some(p=>p.id===before)?before:(profiles.some(p=>p.id===prior)?prior:(profiles.some(p=>p.id===active)?active:(profiles[0]?.id||'')));
+ profileSelect.value=selectedProfile;
+ watchSelected();
+}
+function refresh(){
+ const done=getCompleted(),dates={};done.forEach(x=>(dates[x.date]||=[]).push(x.day));
+ $('rwProgressSummary').textContent=selectedProfile?`DAY 1~30 · ${done.length}/30 완료 · ${profileName()}`:'먼저 가족 계정에 로그인해 주세요.';
+ const cloud=window.rwProgressCloud,cs=cloud?.status?.(selectedProfile)||{},account=cloud?.account?.()||'';
+ if(!account)status.textContent='⚠️ 가족 계정 로그인 전입니다. 이 기기의 기록은 다른 휴대폰에 나타나지 않아요.';
+ else if(cs.error)status.textContent=`⚠️ ${profileName()} 기록을 불러오지 못했어요 (${cs.error}). 같은 가족 계정과 Firebase 권한을 확인해 주세요.`;
+ else if(!cs.loaded)status.textContent=`☁️ 로그인: ${account} · ${profileName()} 기록 조회 중. 다른 휴대폰도 같은 계정으로 로그인해야 해요.`;
+ else status.textContent=`☁️ 로그인: ${account} · ${profileName()} Firebase 기록 ${done.length}개 불러옴 · 다른 휴대폰에서도 같은 계정으로 로그인해야 해요.`;
+ const progress=$('rwDayProgress');progress.innerHTML=Array.from({length:30},(_,i)=>{const n=i+1,finished=done.some(x=>x.day===n);return `<button type="button" data-rw-cal-day="${n}" class="${finished?'rw-day-complete':''}">${finished?'✓ ':''}${n}</button>`;}).join('');
+ progress.querySelectorAll('[data-rw-cal-day]').forEach(btn=>btn.onclick=()=>{$('rwDay').value=btn.dataset.rwCalDay;$('rwDay').dispatchEvent(new Event('change'));$('rwApp')?.scrollIntoView({behavior:'smooth',block:'start'});});
  const y=view.getFullYear(),m=view.getMonth(),first=new Date(y,m,1).getDay(),last=new Date(y,m+1,0).getDate();
  $('rwMonthTitle').textContent=`${y}년 ${m+1}월`;
- const days=['일','월','화','수','목','금','토'].map(w=>`<div class="rw-weekday">${w}</div>`);
- for(let i=0;i<first;i++)days.push('<div style="background:transparent"></div>');
- const today=fmt(new Date());
- for(let d=1;d<=last;d++){const dt=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;let cls=dates[dt]?' rw-cal-done':'';if(dt===today)cls+=' rw-cal-today';days.push(`<div class="${cls}">${d}${dates[dt]?`<small>✓ DAY ${dates[dt].join(', ')}</small>`:''}</div>`);}
- $('rwMonthGrid').innerHTML=days.join('');
- $('rwCalendarStatus').textContent=done.length?`저장된 학습 완료: ${done.map(x=>`DAY ${x.day} (${x.date})`).join(' · ')}`:'아직 완료 기록이 없어요. DAY를 완료하면 날짜가 표시돼요.';
+ const cells=['일','월','화','수','목','금','토'].map(w=>`<div class="rw-weekday">${w}</div>`);
+ for(let i=0;i<first;i++)cells.push('<div style="background:transparent"></div>');
+ for(let d=1;d<=last;d++){
+  const dt=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  let cls=dates[dt]?' rw-cal-done':'';if(dt===todayString())cls+=' rw-cal-today';
+  cells.push(`<div class="${cls}" data-rw-date="${dt}">${d}${dates[dt]?`<small>✓ ${dates[dt].sort((a,b)=>a-b).map(x=>'DAY '+x).join(' · ')}</small>`:''}</div>`);
+ }
+ $('rwMonthGrid').innerHTML=cells.join('');
+ $('rwMonthGrid').querySelectorAll('[data-rw-date]').forEach(cell=>{cell.onclick=()=>{if(window.ilbbangIsParentSettingsUnlocked?.()===true){$('rwEditDate').value=cell.dataset.rwDate;editStatus.textContent=`${cell.dataset.rwDate} 날짜 선택 · DAY를 선택해 추가 또는 삭제하세요.`;}};});
+ $('rwCalendarStatus').textContent=done.length?`완료 기록: ${done.map(x=>`DAY ${x.day} (${x.date})`).join(' · ')}`:'이 프로필의 완료 기록이 아직 없어요.';
 }
 $('rwMonthPrev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);refresh();};
 $('rwMonthNext').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);refresh();};
-
-const editPanel=$('rwManualEditor');
+profileSelect.onchange=()=>{selectedProfile=profileSelect.value;watchSelected();};
+$('rwCloudRefresh').onclick=()=>{if(!selectedProfile)return;watchSelected();};
+$('rwRecoverLocal').onclick=async()=>{
+ const c=context();
+ if(!selectedProfile||selectedProfile!==c.profileId){alert('이 휴대폰에서 학습한 프로필을 먼저 선택해 주세요.');return;}
+ if(!window.rwProgressCloud?.account?.()){alert('두 휴대폰에서 같은 가족 계정으로 로그인해 주세요.');return;}
+ if(!confirm(`${profileName()} · 이 휴대폰의 기존 완료 기록을 Firebase에서 빠진 항목에만 추가할까요?\n이미 완료됐거나 부모가 삭제한 기록은 변경하지 않습니다.`))return;
+ const b=$('rwRecoverLocal');b.disabled=true;
+ try{const r=await window.rwProgressCloud.recoverLocal(selectedProfile);alert(`기기 완료 기록 ${r.localCount}개 확인 · 서버에 누락 ${r.added}개 추가했어요.`);await watchSelected();}
+ catch(e){alert('기록 올리기 실패: '+(e.code||e.message||e));}
+ finally{b.disabled=false;}
+};
 const editAction=$('rwEditAction'),editDate=$('rwEditDate'),editDay=$('rwEditDay'),editNewDay=$('rwEditNewDay'),editNewDate=$('rwEditNewDate');
-const editStatus=$('rwEditStatus');
 for(let i=1;i<=30;i++){editDay.add(new Option('DAY '+i,String(i)));editNewDay.add(new Option('DAY '+i,String(i)));}
-function editToday(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
-editDate.value=editToday();editNewDate.value=editToday();
-function editorAccess(){const allowed=window.ilbbangIsParentSettingsUnlocked?.()===true;editPanel.hidden=!allowed;
- if(allowed)editStatus.textContent='현재 선택된 프로필만 수정합니다. 변경 전에 확인창이 나와요.';
+editDate.value=todayString();editNewDate.value=todayString();
+function editorAccess(){const allowed=window.ilbbangIsParentSettingsUnlocked?.()===true;editor.hidden=!allowed;
+ if(allowed&&editStatus.textContent==='부모 인증이 필요해요.')editStatus.textContent='날짜와 DAY를 선택해 기록을 추가하거나 삭제할 수 있어요.';
 }
 function editorMode(){const mode=editAction.value;$('rwEditReplacementRow').hidden=mode==='add'||mode==='delete';$('rwEditReplacementDayWrap').hidden=mode!=='day';$('rwEditReplacementLabel').hidden=mode!=='date';}
 editAction.onchange=editorMode;editorMode();
-$('rwEditSubmit').onclick=async()=>{
+const validDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&fmt(s+'T12:00:00')===s;
+async function editRecord(mode){
  if(window.ilbbangIsParentSettingsUnlocked?.()!==true){editStatus.textContent='부모 PIN 인증을 먼저 해주세요.';return;}
- const c=window.rwReviewGetContext?.()||{};if(!c.profileId){editStatus.textContent='프로필을 선택해 주세요.';return;}
- const mode=editAction.value,day=Number(editDay.value),targetDay=Number(editNewDay.value),dt=editDate.value,newDt=editNewDate.value;
- const valid=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&!Number.isNaN(new Date(d+'T12:00:00').getTime());
- if(!valid(dt)||mode==='date'&&!valid(newDt)){editStatus.textContent='날짜를 정확히 선택해 주세요.';return;}
- if(!Number.isInteger(day)||day<1||day>30||mode==='day'&&(!Number.isInteger(targetDay)||targetDay<1||targetDay>30)){editStatus.textContent='DAY 번호를 확인해 주세요.';return;}
- const before=getCompleted(),existing=before.find(x=>x.day===day),to=before.find(x=>x.day===targetDay);
- if(mode==='add'&&existing){editStatus.textContent='이미 완료한 DAY입니다. 날짜 변경을 이용하세요.';return;}
- if(mode!=='add'&&!existing){editStatus.textContent='수정할 완료 기록이 없어요.';return;}
- if(mode!=='add'&&existing.date!==dt){editStatus.textContent='해당 DAY의 실제 완료 날짜는 '+existing.date+'입니다. 날짜를 맞춰 주세요.';return;}
- if(mode==='day'&&targetDay!==day&&to){editStatus.textContent='이동할 DAY가 이미 완료되어 있어 중복을 막았어요.';return;}
- if((mode==='day'&&day===targetDay)||(mode==='date'&&dt===newDt)){editStatus.textContent='변경된 내용이 없어요.';return;}
- const desc=mode==='add'?`DAY ${day}을 ${dt} 완료로 추가`:mode==='delete'?`DAY ${day} (${dt})의 완료를 삭제`:mode==='date'?`DAY ${day}의 완료일 ${dt} → ${newDt}`:`${dt} 완료 DAY ${day} → DAY ${targetDay}`;
- if(!confirm(`${c.profileName||'현재 프로필'} 기록을 변경할까요?\n\n${desc}\n\n별 포인트와 다른 자녀의 기록은 변경하지 않습니다.`))return;
- const button=$('rwEditSubmit');button.disabled=true;editStatus.textContent='Firebase에 저장하고 있어요…';
- try{await window.rwProgressCloud.update({profile:c.profileId,mode,day,date:dt,newDay:targetDay,newDate:newDt});editStatus.textContent='✓ 수정 완료 · 달력과 복습을 갱신했어요.';refresh();}
- catch(e){editStatus.textContent='수정 실패: '+(e.message||e)+' · 기존 기록은 그대로예요.';}finally{button.disabled=false;}
-};
-const oldRefresh=refresh;window.rwCalendar={refresh:()=>{oldRefresh();editorAccess();}};
-window.addEventListener('rw:lesson',()=>{refresh();editorAccess();});window.addEventListener('rw:profile',()=>{refresh();editorAccess();});
-const oldParentSettingsChanged=window.ilbbangOnParentSettingsChanged;window.ilbbangOnParentSettingsChanged=()=>{oldParentSettingsChanged?.();editorAccess();};
-editorAccess();
-refresh();
+ if(!selectedProfile){editStatus.textContent='가족 프로필을 선택해 주세요.';return;}
+ const day=Number(editDay.value),newDay=Number(editNewDay.value),date=editDate.value,newDate=editNewDate.value;
+ if(!validDate(date)||(mode==='date'&&!validDate(newDate))){editStatus.textContent='날짜를 정확히 선택해 주세요.';return;}
+ if(!Number.isInteger(day)||day<1||day>30||(mode==='day'&&(!Number.isInteger(newDay)||newDay<1||newDay>30))){editStatus.textContent='DAY 번호를 확인해 주세요.';return;}
+ const records=getCompleted(),existing=records.find(x=>x.day===day),target=records.find(x=>x.day===newDay);
+ if(mode==='add'&&existing){editStatus.textContent='이미 완료한 DAY입니다. 날짜 변경 메뉴를 이용하세요.';return;}
+ if(mode!=='add'&&!existing){editStatus.textContent=`DAY ${day}의 완료 기록이 없습니다.`;return;}
+ if(mode!=='add'&&existing.date!==date){editStatus.textContent=`DAY ${day}의 실제 완료일은 ${existing.date}입니다. 날짜를 맞춰 주세요.`;return;}
+ if(mode==='day'&&(newDay===day||target)){editStatus.textContent='다른 DAY를 선택하고 중복 완료 여부를 확인해 주세요.';return;}
+ if(mode==='date'&&date===newDate){editStatus.textContent='날짜가 바뀌지 않았어요.';return;}
+ const change=mode==='add'?'완료 추가':mode==='delete'?'완료 삭제':mode==='date'?`완료일 ${date} → ${newDate}`:`DAY ${day} → DAY ${newDay}`;
+ if(!confirm(`${profileName()} · DAY ${day} · ${date}\n${change}할까요?\n\n별과 캐릭터 및 다른 가족 기록은 변경하지 않습니다.`))return;
+ const buttons=[$('rwQuickAdd'),$('rwQuickDelete'),$('rwEditSubmit')];buttons.forEach(b=>b.disabled=true);
+ editStatus.textContent='Firebase 기록을 수정하고 있어요…';
+ try{
+  if(!window.rwProgressCloud?.account?.())throw Error('공용 가족 계정 로그인부터 확인해 주세요.');
+  await window.rwProgressCloud.update({profile:selectedProfile,mode,day,date,newDay,newDate});
+  editStatus.textContent='✓ Firebase 기록 수정 완료 · 달력을 갱신했어요. 별 보상은 변경되지 않았어요.';
+  refresh();window.rwReviewEngine?.rebaseSchedule?.();
+ }catch(e){editStatus.textContent='수정 실패: '+(e.code||e.message||e)+' · 기존 기록은 그대로입니다.';}
+ finally{buttons.forEach(b=>b.disabled=false);}
+}
+$('rwQuickAdd').onclick=()=>editRecord('add');
+$('rwQuickDelete').onclick=()=>editRecord('delete');
+$('rwEditSubmit').onclick=()=>editRecord(editAction.value);
+window.rwCalendar={refresh:()=>{refresh();editorAccess();}};
+window.addEventListener('rw:lesson',()=>{refresh();editorAccess();});
+window.addEventListener('rw:cloud',refresh);
+window.addEventListener('rw:family-profiles',syncProfiles);
+window.addEventListener('rw:profile',()=>{if(!selectedProfile)syncProfiles();else {refresh();editorAccess();}});
+const previousParent=window.ilbbangOnParentSettingsChanged;window.ilbbangOnParentSettingsChanged=()=>{previousParent?.();editorAccess();};
+editorAccess();syncProfiles();
 })();</script><script id="rwResetReadWriteV10">(function(){
 'use strict';
 const DB='ilbbang-readwrite-story-recordings-v8', STORE='clips';
