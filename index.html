@@ -301,6 +301,37 @@ main>.calendar{display:none!important}
 #rwManualEditor input,#rwManualEditor select{width:100%;min-width:0}
 @media(max-width:400px){#rwCalendarPanel .rw-month-grid{gap:3px}#rwCalendarPanel .rw-month-grid>div{min-height:62px;padding:7px 1px}#rwCalendarPanel .rw-month-grid small{font-size:9px}}
 </style>
+
+<style id="rwPhonicsExactCalendarV40">
+/* Same calendar structure and styles as uploaded PHONICS 150, scoped to read-write. */
+#rwCalendarPanel{margin-top:20px}#rwCalendarPanel .calendar-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}#rwCalendarPanel .calendar-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}
+#rwCalendarPanel .calendar-grid div{font-size:12px;padding:8px 0}#rwCalendarPanel .dow{color:var(--muted)}#rwCalendarPanel .calday{background:#faf8f3;border-radius:9px;min-height:38px;display:flex;flex-direction:column;justify-content:center;align-items:center}
+#rwCalendarPanel .calday.done{background:#dcebd9;color:#285437;font-weight:800}#rwCalendarPanel .calday.today{outline:2px solid var(--accent)}
+
+#rwCalendarPanel{margin:20px 0; padding:16px; background:var(--card,#fff);border-radius:16px;}
+#rwCalendarPanel .calendar-head button{min-width:44px;min-height:40px;padding:7px 10px;background:#fff;border:1px solid #ddd;border-radius:12px;color:inherit}
+#rwCalendarPanel .calendar-head strong{font-size:16px}
+#rwCalendarPanel .calendar-grid{grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+#rwCalendarPanel .calendar-grid .dow{font-size:12px;color:var(--muted,#777);padding:8px 0}
+#rwCalendarPanel .calendar-grid .calday{box-sizing:border-box;min-width:0;min-height:49px;font-size:12px;padding:6px 0;gap:1px}
+#rwCalendarPanel .calendar-grid .calday span{font-size:12px}
+#rwCalendarPanel .calendar-grid .calday .rw-day-name{font-size:10px;line-height:1.2;overflow-wrap:anywhere}
+#rwCalendarPanel .calendar-grid .calday.done{background:#dcebd9;color:#285437;font-weight:800}
+#rwCalendarPanel .calendar-grid .calday.today{outline:2px solid var(--accent,#547b66)}
+#rwCalendarPanel .rw-profile-line{display:flex;align-items:center;gap:8px;margin:0 0 12px;flex-wrap:wrap}
+#rwCalendarPanel .rw-profile-line label{font-size:12px;color:#777}
+#rwCalendarPanel .rw-profile-line select{flex:1;min-width:115px;max-width:190px;padding:7px}
+#rwCalendarPanel .rw-profile-line button{font-size:12px;padding:8px;border-radius:9px}
+#rwCalendarPanel #rwProgressSummary{padding:11px 12px;border-radius:12px;background:var(--soft,#f3f5ed);font-size:13px}
+#rwCalendarPanel #rwCalendarStatus .rw-history-line{padding:9px 0;border-bottom:1px solid #ddd;background:none;border-radius:0;margin:0;font-size:13px}
+#rwCalendarPanel #rwCalendarStatus .small{font-size:12px;margin-top:3px}
+#rwCalendarPanel .rw-recovery{margin-top:10px}
+#rwCalendarPanel .rw-recovery button{font-size:12px}
+#rwManualEditor:not([hidden]){display:block}
+#rwManualEditor[hidden]{display:none!important}
+#rwManualEditor>input,#rwManualEditor>select{display:block;margin:8px 0}
+#rwManualEditor>.controls{display:flex;gap:8px;margin-top:8px}
+</style>
 </head>
  <script>
 if ('serviceWorker' in navigator) {
@@ -427,39 +458,24 @@ if ('serviceWorker' in navigator) {
 <div id="childRewardHistory" class="small">아직 신청한 보상이 없어요.</div>
 <div class="small" id="rewardStatus" aria-live="polite" style="margin-top:9px">보상 신청과 사용 내역은 이곳에서 확인할 수 있어요.</div>
 </section>
-<section class="panel rw-phonics-calendar" id="rwCalendarPanel">
-  <div class="rw-phonics-head"><strong>🗓️ 학습 기록</strong></div>
-  <div class="rw-family-controls">
-    <label for="rwCalendarProfile">학습 프로필</label>
-    <select id="rwCalendarProfile" aria-label="달력에 표시할 학습 프로필"></select>
-    <button type="button" id="rwCloudRefresh">☁️ 새로고침</button>
-  </div>
-  <div id="rwCloudStatus" class="small" role="status">가족 기록 확인 중…</div>
-  <div id="rwProgressSummary" class="rw-phonics-total">학습 기록을 불러오고 있어요.</div>
-  <div class="rw-phonics-nav">
-    <button id="rwMonthPrev" type="button" aria-label="이전 달">‹</button>
-    <strong id="rwMonthTitle">학습 기록</strong>
-    <button id="rwMonthNext" type="button" aria-label="다음 달">›</button>
-  </div>
-  <div class="rw-month-grid" id="rwMonthGrid" aria-label="월별 학습 기록"></div>
-  <div id="rwCalendarStatus" class="rw-phonics-history" role="status">완료한 날짜와 DAY가 여기 표시됩니다.</div>
-  <div class="rw-calendar-tools">
-    <button type="button" id="rwRecoverLocal">이 폰 기록 올리기</button>
-    <span class="small">완료 기록 수정은 위쪽 🔐 부모 관리에서 할 수 있어요.</span>
-  </div>
+<section class="panel calendar" id="rwCalendarPanel">
+  <div class="rw-profile-line"><label for="rwCalendarProfile">학습 프로필</label><select id="rwCalendarProfile" aria-label="달력에 표시할 가족 프로필"></select><button id="rwCloudRefresh" type="button">새로고침</button></div>
+  <div class="calendar-head"><button id="rwMonthPrev" type="button">‹</button><strong id="rwMonthTitle">학습 기록</strong><button id="rwMonthNext" type="button">›</button></div>
+  <div class="calendar-grid" id="rwMonthGrid"></div>
+  <div id="rwProgressSummary" class="status" style="margin-top:12px"></div>
+  <div id="rwCalendarStatus" style="margin-top:12px"></div>
+  <div id="rwCloudStatus" class="small" role="status" style="margin-top:10px"></div>
+  <div id="rwRecoveryTools" class="rw-recovery"><button type="button" id="rwRecoverLocal">이 폰 기록 올리기</button></div>
 </section>
-<section id="rwManualEditor" class="rw-section" hidden style="padding:12px;border:1px solid #ccc;border-radius:12px;margin-bottom:12px">
-    <strong>학습 기록 수정</strong>
-    <p class="rw-muted">달력에서 가족 프로필을 고른 다음 날짜와 DAY를 선택해 완료 기록을 추가하거나 삭제하세요. 별과 캐릭터는 변경하지 않습니다.</p>
-    <div class="controls"><label>날짜<input id="rwEditDate" type="date"></label><label>DAY<select id="rwEditDay"></select></label></div>
-    <div class="controls"><button id="rwQuickAdd" type="button">✓ 완료 추가</button><button id="rwQuickDelete" type="button">완료 삭제</button></div>
-    <details style="margin-top:12px"><summary style="cursor:pointer">날짜 변경·DAY 번호 수정 (추가 기능)</summary>
-      <div class="controls"><label>작업<select id="rwEditAction"><option value="add">완료 추가</option><option value="delete">완료 삭제</option><option value="date">완료 날짜 변경</option><option value="day">완료 DAY 번호 수정</option></select></label></div>
-      <div class="controls" id="rwEditReplacementRow" hidden><label id="rwEditReplacementLabel">새 날짜<input type="date" id="rwEditNewDate"></label><label id="rwEditReplacementDayWrap" hidden>새 DAY<select id="rwEditNewDay"></select></label></div>
-      <button id="rwEditSubmit" type="button">확인 후 기록 변경</button>
-    </details>
-    <p class="rw-muted" id="rwEditStatus" role="status">부모 인증이 필요해요.</p>
-  </section>
+<section id="rwManualEditor" class="panel" hidden>
+  <strong>학습 기록 수정</strong>
+  <div class="small">날짜와 DAY를 선택해 완료 기록을 추가하거나 삭제하세요. 별과 캐릭터는 변경하지 않습니다.</div>
+  <input id="rwEditDate" type="date" style="width:100%">
+  <select id="rwEditDay" style="width:100%"></select>
+  <div class="controls"><button id="rwQuickAdd" type="button">완료 추가</button><button id="rwQuickDelete" type="button">완료 삭제</button></div>
+  <div id="rwEditStatus" class="small" role="status"></div>
+  <div hidden aria-hidden="true"><select id="rwEditAction"><option value="add">완료 추가</option><option value="delete">완료 삭제</option><option value="date">날짜 변경</option><option value="day">DAY 변경</option></select><div id="rwEditReplacementRow"><label id="rwEditReplacementLabel"><input type="date" id="rwEditNewDate"></label><span id="rwEditReplacementDayWrap"><select id="rwEditNewDay"></select></span></div><button id="rwEditSubmit" type="button"></button></div>
+</section>
 <section class="panel" id="backupPanel">
 <strong style="font-size:14px">💾 학습 기록 백업 · 복원</strong>
 <p class="small" style="margin:8px 0 12px">학습 완료 날짜, 문장별 체크, 복습 목록, 학습 시작일, 음성 속도를 파일로 저장하고 다른 휴대폰에서도 복원할 수 있어요.</p>
@@ -14006,21 +14022,21 @@ function refresh(){
  else status.textContent=`☁️ ${profileName()} · 서버 기록 ${done.length}개 동기화됨`;
  const y=view.getFullYear(),m=view.getMonth(),first=new Date(y,m,1).getDay(),last=new Date(y,m+1,0).getDate();
  $('rwMonthTitle').textContent=`${y}년 ${m+1}월 학습 기록`;
- const cells=['일','월','화','수','목','금','토'].map(w=>`<div class="rw-weekday">${w}</div>`);
- for(let i=0;i<first;i++)cells.push('<div class="rw-cal-empty"></div>');
+ let out=['일','월','화','수','목','금','토'].map(w=>`<div class="dow">${w}</div>`).join('');
+ for(let i=0;i<first;i++)out+='<div></div>';
  for(let d=1;d<=last;d++){
   const dt=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
   const days=[...(dates[dt]||[])].sort((a,b)=>a-b);
-  const cls=[days.length?'rw-cal-done':'',dt===todayString()?'rw-cal-today':''].join(' ');
-  cells.push(`<div class="rw-cal-day ${cls}" data-rw-date="${dt}"><span>${d}</span>${days.map(n=>`<small>DAY ${n} ✓</small>`).join('')}</div>`);
+  const cls=`${days.length?'done':''} ${dt===todayString()?'today':''}`;
+  out+=`<div class="calday ${cls}" data-rw-date="${dt}"><span>${d}</span>${days.length?`<span>${days.length}강</span>`:''}${days.map(n=>`<span class="rw-day-name">DAY ${n}</span>`).join('')}</div>`;
  }
- $('rwMonthGrid').innerHTML=cells.join('');
+ $('rwMonthGrid').innerHTML=out;
  $('rwMonthGrid').querySelectorAll('[data-rw-date]').forEach(cell=>{cell.onclick=()=>{
-   if(window.ilbbangIsParentSettingsUnlocked?.()===true){$('rwEditDate').value=cell.dataset.rwDate;editStatus.textContent=`${cell.dataset.rwDate} 선택 · 부모 관리에서 DAY를 추가하거나 삭제하세요.`;}
+  if(window.ilbbangIsParentSettingsUnlocked?.()===true){$('rwEditDate').value=cell.dataset.rwDate;editStatus.textContent=`${cell.dataset.rwDate} 선택 · 부모 관리에서 DAY를 추가하거나 삭제하세요.`;}
  };});
  const month=`${y}-${String(m+1).padStart(2,'0')}`;
- const monthDates=Object.keys(dates).filter(x=>x.startsWith(month)).sort();
- $('rwCalendarStatus').innerHTML=monthDates.length?monthDates.map(dt=>`<div class="rw-history-line"><b>${dt.slice(5)}</b> · ${dates[dt].length}강 완료<div class="small">${[...dates[dt]].sort((a,b)=>a-b).map(d=>'DAY '+d+' ✓').join(' · ')}</div></div>`).join(''):'<div class="small">이번 달에 완료한 DAY가 아직 없어요.</div>';
+ const monthDates=Object.keys(dates).filter(x=>x.startsWith(month)).sort().reverse();
+ $('rwCalendarStatus').innerHTML=monthDates.length?monthDates.map(dt=>`<div class="rw-history-line"><b>${dt} · ${dates[dt].length}강 완료</b><div class="small">${[...dates[dt]].sort((a,b)=>a-b).map(d=>'DAY '+d).join(' · ')}</div></div>`).join(''):'<div class="small">이번 달에 완료한 DAY가 아직 없어요.</div>';
 }
 $('rwMonthPrev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);refresh();};
 $('rwMonthNext').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);refresh();};
