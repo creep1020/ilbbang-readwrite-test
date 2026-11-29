@@ -99,6 +99,7 @@ button{cursor:pointer}button:disabled{opacity:.4;cursor:default}.primary{backgro
 #rwApp .rw-subtitle{margin:0 0 10px}
 #rwApp .rw-section{border:1px solid var(--line);background:#fff;border-radius:15px;padding:15px 14px;margin:14px 0;min-width:0;overflow:hidden}
 #rwApp .rw-section>strong{font-size:16px}
+#rwApp .rw-full-story{margin:14px 0 18px;padding:16px;background:#f6f8f2;border:1px solid #dce5d8;border-radius:14px;font-size:17px;line-height:1.85;color:#25382c;overflow-wrap:break-word;}
 #rwApp .rw-section .rw-check{white-space:nowrap;display:inline-flex;align-items:center;gap:5px;font-size:13px}
 #rwApp .rw-section .rw-check input{accent-color:#486b55;width:16px;height:16px;margin:0;padding:0}
 #rwApp .rw-sentence,#rwApp .rw-writing{border-bottom:1px solid #e9e8e3;padding:13px 0;min-width:0}
@@ -394,7 +395,7 @@ if ('serviceWorker' in navigator) {
     <p id="rwIllustrationStatus" class="rw-note" hidden></p>
     <button id="rwDownload" type="button" class="rw-download">📥 전체 학습 이미지 저장</button>
     <h2 id="rwTitle" class="rw-title"></h2><p id="rwSubtitle" class="rw-muted rw-subtitle"></p>
-    <div class="rw-section"><strong>📖 영어 이야기</strong><p class="rw-muted">모든 문장은 처음부터 볼 수 있어요. 문장마다 녹음한 뒤 종료를 눌러 저장하세요. 9문장 녹음을 완료해야 오늘 학습 완료 버튼이 열려요.</p><div id="rwStory"></div></div>
+    <div class="rw-section"><strong>📖 영어 이야기</strong><div class="rw-full-story" id="rwFullStory" lang="en"></div><p class="rw-muted">모든 문장은 처음부터 볼 수 있어요. 문장마다 녹음한 뒤 종료를 눌러 저장하세요. 9문장 녹음을 완료해야 오늘 학습 완료 버튼이 열려요.</p><div id="rwStory"></div></div>
     <div class="rw-section"><strong>🧠 이야기 이해하기</strong><div id="rwQuiz"></div></div>
     <div class="rw-section"><strong>✏️ 영작 5문제</strong><p class="rw-muted">공책에 직접 쓴 뒤 정답 확인 옆의 버튼으로 채점해요. 버튼을 누를 때마다 정답 ↔ 오답으로 바뀌고, 오답은 복습 목록에 저장돼요. 사진 자동채점은 사용하지 않아요.</p><div id="rwWriting"></div></div>
     <div class="rw-section"><strong>🔄 불규칙동사 복습</strong><div class="rw-table-wrap"><table class="rw-verbs" aria-label="불규칙동사 표"><colgroup><col><col><col><col></colgroup><thead><tr><th>원형</th><th>과거형</th><th>과거분사</th><th>뜻</th></tr></thead><tbody id="rwVerbs"></tbody></table></div></div>
@@ -8821,6 +8822,7 @@ function render(){
  R('Download').onclick=()=>{const a=document.createElement('a');a.href='./readwrite/images/'+p+day+'_study.png';a.download='DAY'+day+'_'+en+'_study.png';document.body.appendChild(a);a.click();a.remove();};
  R('Title').textContent='DAY '+day+' · '+(l.metadata?.story_title||'오늘의 이야기');
  R('Subtitle').textContent=day>2?'일빵빵·단어복습·문법 원문을 바탕으로 만든 이야기 초안':'원본 DAY 1~2';
+ R('FullStory').textContent=l.story.map(s=>localize(s[0],p,day)).join(' ');
  R('Story').innerHTML='<div class="rw-record-progress" data-rw-rec-progress>녹음 기록 확인 중…</div>'+l.story.map((s,i)=>'<div class="rw-sentence rw-story-record-row" data-rw-rec-row="'+i+'"><b>'+(i+1)+'. '+escapeHTML(localize(s[0],p,day))+'</b><div class="rw-ko" hidden>'+escapeHTML(localize(s[1],p,day))+'</div><div class="rw-record-tools"><button type="button" class="rw-small" data-rw-voice="'+i+'">🔊 듣기</button><button type="button" class="rw-small rw-translation-button" data-rw-show-ko="'+i+'" aria-expanded="false">해석 보기</button><button type="button" data-rw-rec-toggle="regular" data-rw-rec-index="'+i+'">🎙 녹음 시작</button></div><span class="rw-rec-msg" data-rw-rec-msg role="status">녹음해서 학습 완료를 준비해요.</span><audio data-rw-rec-audio controls preload="none" hidden></audio></div>').join('');
  R('Story').querySelectorAll('[data-rw-voice]').forEach(b=>b.onclick=()=>saySentence(Number(b.dataset.rwVoice),b));
  R('Story').querySelectorAll('[data-rw-show-ko]').forEach(b=>b.onclick=()=>{const line=b.closest('.rw-sentence'),ko=line.querySelector('.rw-ko');ko.hidden=!ko.hidden;b.textContent=ko.hidden?'해석 보기':'해석 숨기기';b.setAttribute('aria-expanded',String(!ko.hidden));});
